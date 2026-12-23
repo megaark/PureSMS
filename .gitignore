@@ -1,0 +1,32 @@
+# Gradle and Android build products
+.gradle/
+**/build/
+local.properties
+.externalNativeBuild/
+.cxx/
+
+# Android Studio and local machine state
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Signing material and local credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+signing.properties
+secrets.properties
+local-secrets.properties
+**/secrets/
+**/.env
+**/.env.*
+**/google-services.json
+
+# Local test/device artifacts
+captures/
+*.hprof
