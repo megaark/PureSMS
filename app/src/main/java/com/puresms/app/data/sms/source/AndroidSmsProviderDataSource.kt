@@ -40,13 +40,14 @@ class AndroidSmsProviderDataSource(
             Telephony.Sms.READ
         )
 
-        contentResolver.query(
+        val cursor = contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             projection,
             null,
             null,
             "${Telephony.Sms.DATE} DESC"
-        )?.use { cursor ->
+        ) ?: throw IllegalStateException("SMS provider inbox query was unavailable")
+        cursor.use {
             val addressIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
             val bodyIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
             val dateIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
@@ -149,13 +150,14 @@ class AndroidSmsProviderDataSource(
             Telephony.Sms.SUBSCRIPTION_ID
         )
         val result = mutableListOf<SmsRecord>()
-        contentResolver.query(
+        val cursor = contentResolver.query(
             Telephony.Sms.CONTENT_URI,
             projection,
             selection,
             selectionArgs,
             sortOrder
-        )?.use { cursor ->
+        ) ?: throw IllegalStateException("SMS provider message query was unavailable")
+        cursor.use {
             val idIndex = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
             val addressIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
             val bodyIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)

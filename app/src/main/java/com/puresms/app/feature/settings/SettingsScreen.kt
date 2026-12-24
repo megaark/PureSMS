@@ -26,9 +26,10 @@ import com.puresms.app.core.design.theme.ThemeMode
 import com.puresms.app.core.design.theme.PureSmsThemeDefaults
 import androidx.compose.runtime.collectAsState
 import com.puresms.app.core.permissions.DefaultSmsRoleCard
+import com.puresms.app.feature.inbox.InboxViewModel
 
 @Composable
-fun SettingsScreen(themeViewModel: PureSmsThemeViewModel) {
+fun SettingsScreen(themeViewModel: PureSmsThemeViewModel, inboxViewModel: InboxViewModel) {
     val themeConfig by themeViewModel.config.collectAsState()
 
     Column(
@@ -116,6 +117,7 @@ fun SettingsScreen(themeViewModel: PureSmsThemeViewModel) {
                 onValueChange = themeViewModel::setShapeScale)
         }
 
+        SmartInboxSettingsCard(inboxViewModel)
         DefaultSmsRoleCard()
 
         PureSmsCard {

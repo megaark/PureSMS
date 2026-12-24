@@ -121,3 +121,35 @@ Milestones 1 and 2 established the Compose shell, centralized design system, pro
 - `:app:assembleDebug` — **BUILD SUCCESSFUL**.
 - `:app:testDebugUnitTest` — **BUILD SUCCESSFUL**, 31 tests, 0 failures, 0 errors.
 - Physical-device/emulator validation — **not performed** in this work session; follow the checklist above.
+
+## Milestone 5 — Private Smart Inbox and on-device classification
+
+### Classification and data flow
+
+- Smart Inbox reads actual SMS rows from Android's SMS provider through `SmsRepository`. Message records are classified in memory by the pure Kotlin `LocalSmsClassifier` on the device. It uses deterministic keyword/regex rules for likely OTP, banking wording (only when enabled), promotions, services, some conversational wording, and suspicious solicitations; unmatched records remain Unknown. The heuristic score/reason is advisory and not a calibrated probability.
+- **This is rule-based classification, not machine learning or AI.** No model, tokenizer, model file, LiteRT/ONNX Runtime dependency, cloud inference, remote classifier, or external message-processing service was added. The app code has no network classification path. There is no separate corpus/training pipeline.
+- LiteRT's Android APIs (CompiledModel/Interpreter) and ONNX Runtime Mobile are viable Android inference runtimes, but both require a selected model and input/preprocessing pipeline. The [LiteRT Android documentation](https://ai.google.dev/edge/litert/android) and [ONNX Runtime Mobile documentation](https://onnxruntime.ai/docs/get-started/with-mobile.html) were reviewed at an architectural level only. No trained SMS model or labeled evaluation set exists here, and current rules meet the initial narrow feature set, so introducing either runtime would add unmeasured APK/runtime/memory/battery cost without demonstrated classification benefit. No model-size, memory, battery, or latency claims are made. Benchmark those on supported devices before any later ML proposal.
+- Metadata is persisted in platform SQLite (`SQLiteOpenHelper`) in `pure_sms_smart_inbox.db`: message provider ID + normalized sender key + category override; sender-address rule + effective date; visible category/order; and automatic Banking preference. Full SMS bodies and extracted OTP values are not copied into that DB. No separate SQLCipher/encryption layer was introduced. Android SMS provider remains authoritative.
+- Category chips display All plus configurable categories; counts are calculated from the loaded provider records by assigned category. Users can hide/reorder categories. All remains available. Provider-query failure is treated as an error rather than an empty inbox; stale per-message override metadata is pruned only after a successful provider load.
+
+### User corrections, Banking, OTP and spam
+
+- User corrections cover Personal, OTP, Banking, Promotions, Services, Spam/Suspicious and Unknown. Scopes are message-only, selected message plus future sender messages, and existing/future sender messages. Future-only uses the provider message timestamp as a cutoff. Message-specific corrections outrank sender rules; sender rules outrank local predictions. Rule editing/removal lives in Settings. Rules match normalized sender addresses, not verified identities. The latest correction has an in-app Undo action; its undo token is in memory and may not survive process termination.
+- Banking auto-detection defaults off and is user-configurable. Turning it off prevents automatic Banking predictions; explicit user-selected Banking categories/rules remain user choices. No amount/balance extraction, financial aggregation/profiling, or automatic financial summary is implemented.
+- OTP extraction requires explicit OTP/verification wording plus exactly one nearby 4–8 digit candidate. Multiple/no candidates produce no copied code. The message is marked OTP from wording even when no code is extracted. Copy requires a user tap. No forwarding, automatic deletion, or OTP notification preview is implemented. False positives/negatives remain possible.
+- Spam is a category only; it does not automatically block or delete. A separate confirmed action uses Android `BlockedNumberContract` when available. It cannot guarantee that all future messages are blocked and has not been device-verified. Messages can be corrected out of Spam and recover in other category filters.
+- No classification code logs message text, addresses or OTPs. The safe diagnostic structure contains only category/source/heuristic score and is not currently emitted. Automated tests use synthetic fixtures only.
+
+### Known limitations and verification
+
+- Rule matching is language/wording dependent and may misclassify legitimate or malicious messages. Confidence figures are heuristic scores, not calibrated statistical probabilities. Sender-address rules do not establish sender authenticity.
+- No model dependency/files were added, so model runtime and model size are zero additional project artifacts; total app/APK size, device memory, battery and inference latency were not benchmarked in this milestone. Classification of a full provider result set happens locally on refresh; performance with very large histories needs device measurement.
+- SQLite metadata persistence has no instrumentation/device test in this milestone. App-private storage is not a separate encrypted database. Sender addresses remain in local rules until removed; message overrides are pruned on the next successful provider refresh after source-message deletion.
+- Blocking behavior depends on Android role/provider/device policy. Notification preview behavior, accessibility, large histories, app-process restart, database restore, and database migration require device testing.
+- `PRIVACY_POLICY.md`, `README.md`, and this status document were updated. The privacy policy remains a draft requiring release artifact, dependency, legal and privacy review.
+
+### Milestone 5 verification
+
+- `./gradlew.bat :app:assembleDebug` — **BUILD SUCCESSFUL**. Debug APK: 21,274,452 bytes; this is the full debug artifact, not an ML/model-size benchmark.
+- `./gradlew.bat :app:testDebugUnitTest` — **BUILD SUCCESSFUL**, 45 tests, 0 failures, 0 errors.
+- Tests use synthetic fixtures; no real personal SMS contents are included. Device/emulator testing — **not performed**; no device was connected. SQLite persistence, system block-provider behavior, large inbox performance, theme/accessibility and Android lifecycle cases still need device/instrumented validation.

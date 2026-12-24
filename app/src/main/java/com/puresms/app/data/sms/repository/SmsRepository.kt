@@ -15,6 +15,7 @@ import com.puresms.app.data.sms.model.SmsSendState
 import com.puresms.app.data.sms.model.SmsSubmission
 import com.puresms.app.data.sms.model.SmsRecord
 import com.puresms.app.data.sms.model.groupSmsMessages
+import com.puresms.app.data.sms.model.groupSmsMessages
 import com.puresms.app.data.sms.model.orderSmsChronologically
 import com.puresms.app.data.sms.source.ContactsDataSource
 import com.puresms.app.data.sms.source.AndroidSmsProviderDataSource
@@ -33,12 +34,19 @@ class SmsRepository(
     }
 
     fun loadConversations(resolveContacts: Boolean): List<Conversation> {
+        return loadSmartInboxData(resolveContacts).conversations
+    }
+
+    fun loadSmartInboxData(resolveContacts: Boolean): SmsInboxData {
         requireSmsReadAccess()
         val messages = provider.loadAllMessages()
-        val contactNames = if (resolveContacts) {
-            contacts.loadDisplayNames(messages.map { it.address })
-        } else emptyMap()
-        return groupSmsMessages(messages, contactNames)
+        val contactNames = if (resolveContacts) contacts.loadDisplayNames(messages.map { it.address })
+        else emptyMap()
+        return SmsInboxData(
+            messages = messages,
+            conversations = groupSmsMessages(messages, contactNames),
+            contactNamesByNormalizedAddress = contactNames
+        )
     }
 
     fun loadMessages(addresses: List<String>) =
@@ -53,7 +61,7 @@ class SmsRepository(
     }
 
     // The observer receives only a change signal; it emits only while role + read access remain.
-    fun observeSmsChanges(): Flow<Unit> = provider.observeChanges().filter { hasSmsReadAccess() }
+    fun observeSmsChanges(): Flow<Unit> = provider.observeChanges().filter { canReadSmsNow() }
 
     fun submitTextMessage(
         address: String,
@@ -77,7 +85,7 @@ class SmsRepository(
         }
     }
 
-    private fun hasSmsReadAccess(): Boolean = SmsAccessPolicy.readRequirement(
+    fun canReadSmsNow(): Boolean = SmsAccessPolicy.readRequirement(
         roleHeld = isDefaultSmsApp(appContext),
         readPermissionGranted = ContextCompat.checkSelfPermission(
             appContext, Manifest.permission.READ_SMS
@@ -85,8 +93,14 @@ class SmsRepository(
     ) == SmsReadRequirement.ALLOWED
 
     private fun requireSmsReadAccess() {
-        if (!hasSmsReadAccess()) {
+        if (!canReadSmsNow()) {
             throw SecurityException("Reading SMS requires the default SMS role and READ_SMS permission")
         }
     }
 }
+
+data class SmsInboxData(
+    val messages: List<SmsRecord>,
+    val conversations: List<Conversation>,
+    val contactNamesByNormalizedAddress: Map<String, String>
+)

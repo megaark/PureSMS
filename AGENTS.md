@@ -35,3 +35,14 @@
 - Gate every SMS provider read/write and SMS send on the currently held default SMS role and the relevant runtime permission. Do not prompt for restricted SMS permissions before role acquisition; contacts and phone-state permissions stay independently user-triggered.
 - Keep `WAP_PUSH_DELIVER` protected and narrowly matched. Until MMS is implemented, never create a fabricated MMS provider row or claim that a failed/unsupported result forwards or preserves content. Record an explicit, content-free failure notice where possible and document notification/permission limitations.
 - Keep diagnostics free of SMS bodies and phone numbers. When a role or permission is lost, clear/refrain from reading restricted provider data and treat callbacks/provider failures as recoverable.
+
+## Smart Inbox and on-device classification
+
+- All SMS classification must run locally on the Android device. Never add cloud inference, remote classification APIs, message-content uploads, or analytics containing message content.
+- Clearly call deterministic keyword/regex logic a local rule-based classifier, not AI or machine learning. Do not add a model/runtime dependency without measuring packaged size, memory, battery, inference latency, and supported Android versions.
+- Keep Android's SMS provider authoritative. Store only app-specific category/rule/preferences metadata in local storage; do not duplicate message bodies or OTP values there.
+- Treat Banking content as sensitive: automatic detection is off by default/configurable, and no transaction amounts/balances, financial profiles, activity aggregation, or financial summaries are allowed without a separately approved milestone and explicit opt-in.
+- Never log SMS bodies, sender addresses, or OTP values. OTP extraction must be conservative, user-correctable, user-copy-only, and never auto-forwarded/deleted or placed in notification previews.
+- Spam classification is only a local label. Never automatically block or delete on a spam decision; keep Android-supported blocking as a separate user-confirmed action and make no guarantee that it prevents every future message.
+- Sender rules match normalized addresses but do not authenticate sender identity. Keep message-level corrections, sender-rule precedence, edits/removal, and undo explicit and testable.
+- Smart Inbox screens, correction dialogs, settings, category chips, and controls must use the centralized PureSMS theme and semantic spacing/tokens.

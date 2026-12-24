@@ -46,6 +46,8 @@ import com.puresms.app.data.sms.source.AndroidSmsProviderDataSource
 import com.puresms.app.data.sms.source.SmsManagerDataSource
 import com.puresms.app.data.sms.source.ContactsDataSource
 import com.puresms.app.data.sms.source.SmsPendingSendStore
+import com.puresms.app.data.sms.source.AndroidBlockedSenderDataSource
+import com.puresms.app.data.smartinbox.source.SqliteSmartInboxMetadataStore
 import com.puresms.app.core.design.theme.PureSmsThemeViewModel
 import com.puresms.app.core.design.components.PureSmsBottomNavigation
 import com.puresms.app.core.design.components.PureSmsNavigationItem
@@ -104,8 +106,12 @@ fun PureSmsApp(
             context = appContext
         )
     }
+    val smartInboxMetadata = remember(appContext) { SqliteSmartInboxMetadataStore(appContext) }
+    val senderBlocker = remember(appContext) { AndroidBlockedSenderDataSource(appContext) }
     val inboxViewModel: InboxViewModel = viewModel(
-        factory = remember(repository) { Factory(repository) }
+        factory = remember(repository, smartInboxMetadata, senderBlocker) {
+            Factory(repository, smartInboxMetadata, senderBlocker)
+        }
     )
     val conversationViewModel: ConversationViewModel = viewModel(
         key = "pure-sms-conversation-view-model",
@@ -207,7 +213,7 @@ fun PureSmsApp(
                 ScheduledScreen()
             }
             composable(AppDestination.Settings.route) {
-                SettingsScreen(themeViewModel)
+                SettingsScreen(themeViewModel, inboxViewModel)
             }
             composable(
                 route = CONVERSATION_ROUTE,

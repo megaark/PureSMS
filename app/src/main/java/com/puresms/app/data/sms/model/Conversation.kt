@@ -25,6 +25,13 @@ fun normalizeConversationAddress(address: String): String {
     return trimmed.lowercase(Locale.ROOT).filterNot(Char::isWhitespace)
 }
 
+/** Sender-rule key preserves punctuation in alphanumeric/email addresses to avoid false collisions. */
+fun normalizeSenderRuleAddress(address: String): String {
+    val trimmed = address.trim()
+    return if (trimmed.any(Char::isLetter)) trimmed.lowercase(Locale.ROOT)
+    else normalizeConversationAddress(trimmed)
+}
+
 fun orderSmsChronologically(messages: List<SmsRecord>): List<SmsRecord> =
     messages.sortedWith(compareBy<SmsRecord> { it.date }.thenBy { it.id })
 

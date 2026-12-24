@@ -93,6 +93,7 @@ class ConversationViewModel(private val repository: SmsRepository) : ViewModel()
         viewModelScope.launch {
             try {
                 val messages = withContext(Dispatchers.IO) { repository.loadMessages(addresses) }
+                if (!repository.canReadSmsNow()) throw SecurityException("SMS access was revoked")
                 if (currentConversationKey != conversationKey) return@launch
                 val providerMessages = messages.associateBy { it.id }
                 mutableUiState.update {
