@@ -1,7 +1,5 @@
 package com.puresms.app.feature.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,16 +14,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import com.puresms.app.core.design.components.PureSmsButton
 import com.puresms.app.core.design.components.PureSmsButtonStyle
@@ -35,27 +25,11 @@ import com.puresms.app.core.design.theme.PureSmsThemeViewModel
 import com.puresms.app.core.design.theme.ThemeMode
 import com.puresms.app.core.design.theme.PureSmsThemeDefaults
 import androidx.compose.runtime.collectAsState
-import com.puresms.app.core.permissions.defaultSmsRoleRequestIntent
-import com.puresms.app.core.permissions.isDefaultSmsApp
+import com.puresms.app.core.permissions.DefaultSmsRoleCard
 
 @Composable
 fun SettingsScreen(themeViewModel: PureSmsThemeViewModel) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val themeConfig by themeViewModel.config.collectAsState()
-    var isDefaultSmsApp by remember(context) { mutableStateOf(isDefaultSmsApp(context)) }
-    val roleRequestLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        isDefaultSmsApp = isDefaultSmsApp(context)
-    }
-    DisposableEffect(lifecycleOwner, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) isDefaultSmsApp = isDefaultSmsApp(context)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -142,38 +116,13 @@ fun SettingsScreen(themeViewModel: PureSmsThemeViewModel) {
                 onValueChange = themeViewModel::setShapeScale)
         }
 
-        PureSmsCard {
-                Text("Default SMS app", style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (isDefaultSmsApp) "PureSMS is currently selected as your default SMS app."
-                    else "PureSMS is not your default SMS app.",
-                    modifier = Modifier.padding(top = MaterialTheme.pureSmsSpacing.small),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    "SMS receive and provider writes are implemented, but MMS/WAP push and the remaining default-handler entry points are not.",
-                    modifier = Modifier.padding(top = MaterialTheme.pureSmsSpacing.medium),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-                if (!isDefaultSmsApp) {
-                    PureSmsButton(
-                        label = "Request default SMS role",
-                        onClick = {
-                            defaultSmsRoleRequestIntent(context)?.let(roleRequestLauncher::launch)
-                        },
-                        modifier = Modifier.padding(top = MaterialTheme.pureSmsSpacing.regular)
-                    )
-                }
-        }
+        DefaultSmsRoleCard()
 
         PureSmsCard {
                 Text("Privacy", style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold)
                 Text(
-                    "SMS is read from Android's on-device provider. This starter has no ads, analytics or message upload feature.",
+                    "Review PRIVACY_POLICY.md for a draft of current data access and processing. The draft identifies items that still require product and release verification.",
                     modifier = Modifier.padding(top = MaterialTheme.pureSmsSpacing.small),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

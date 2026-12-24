@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
@@ -45,6 +46,10 @@ import com.puresms.app.core.design.components.PureSmsTextField
 import com.puresms.app.core.design.theme.pureSmsSpacing
 import com.puresms.app.data.sms.model.Conversation
 import com.puresms.app.data.sms.model.normalizeConversationAddress
+import com.puresms.app.core.permissions.DefaultSmsRoleCard
+import com.puresms.app.core.permissions.MmsUnsupportedNoticeStore
+import com.puresms.app.core.permissions.isDefaultSmsApp
+import com.puresms.app.core.design.components.PureSmsCard
 
 @Composable
 fun InboxScreen(
@@ -56,15 +61,27 @@ fun InboxScreen(
     val state by viewModel.uiState.collectAsState()
     var search by rememberSaveable { mutableStateOf("") }
     var contactsPermissionMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var roleHeld by remember(context) { mutableStateOf(isDefaultSmsApp(context)) }
+    var hasAskedReadPermission by rememberSaveable { mutableStateOf(false) }
+    var readPermissionRequestInFlight by remember { mutableStateOf(false) }
+    var unsupportedMmsCount by remember(context) {
+        mutableStateOf(MmsUnsupportedNoticeStore.pendingCount(context))
+    }
 
     val readSmsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
+        readPermissionRequestInFlight = false
+        hasAskedReadPermission = true
+        if (granted && isDefaultSmsApp(context)) {
+            roleHeld = true
             val hasContactsPermission = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.READ_CONTACTS
             ) == PackageManager.PERMISSION_GRANTED
             viewModel.loadInbox(resolveContacts = hasContactsPermission)
+        } else if (!isDefaultSmsApp(context)) {
+            roleHeld = false
+            viewModel.onSmsRoleUnavailable()
         } else viewModel.onReadPermissionDenied()
     }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
@@ -78,7 +95,24 @@ fun InboxScreen(
         }
     }
 
+    fun requestReadPermission() {
+        if (!isDefaultSmsApp(context)) {
+            roleHeld = false
+            viewModel.onSmsRoleUnavailable()
+            return
+        }
+        hasAskedReadPermission = true
+        readPermissionRequestInFlight = true
+        readSmsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+    }
+
     fun refreshInbox() {
+        roleHeld = isDefaultSmsApp(context)
+        unsupportedMmsCount = MmsUnsupportedNoticeStore.pendingCount(context)
+        if (!roleHeld) {
+            viewModel.onSmsRoleUnavailable()
+            return
+        }
         val hasReadPermission = ContextCompat.checkSelfPermission(
             context, Manifest.permission.READ_SMS
         ) == PackageManager.PERMISSION_GRANTED
@@ -86,7 +120,8 @@ fun InboxScreen(
             context, Manifest.permission.READ_CONTACTS
         ) == PackageManager.PERMISSION_GRANTED
         if (hasReadPermission) viewModel.loadInbox(resolveContacts = hasContactsPermission)
-        else readSmsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+        else if (!hasAskedReadPermission) requestReadPermission()
+        else if (!readPermissionRequestInFlight) viewModel.onReadPermissionDenied()
     }
 
     LaunchedEffect(Unit) { refreshInbox() }
@@ -107,6 +142,28 @@ fun InboxScreen(
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = MaterialTheme.pureSmsSpacing.screenHorizontal)
     ) {
+        if (!roleHeld) {
+            DefaultSmsRoleCard(onRoleChanged = { held ->
+                roleHeld = held
+                if (held) refreshInbox() else viewModel.onSmsRoleUnavailable()
+            })
+        }
+        if (unsupportedMmsCount > 0) {
+            PureSmsCard {
+                Text("Incoming MMS was not handled", style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.error)
+                Text(
+                    "${unsupportedMmsCount} MMS delivery notice(s). PureSMS did not download, save, or add this content to your inbox. Another app is not guaranteed to have received it.",
+                    modifier = Modifier.padding(top = MaterialTheme.pureSmsSpacing.xSmall),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = {
+                    MmsUnsupportedNoticeStore.acknowledge(context)
+                    unsupportedMmsCount = 0
+                }) { Text("Dismiss notice") }
+            }
+        }
         PureSmsTextField(
             value = search,
             onValueChange = { search = it },
@@ -154,11 +211,13 @@ fun InboxScreen(
                 icon = Icons.Default.Sms,
                 title = "Your inbox is private to you",
                 message = state.errorMessage.orEmpty(),
-                action = {
-                    PureSmsButton("Allow SMS access", ::refreshInbox,
-                        style = PureSmsButtonStyle.SECONDARY,
-                        modifier = Modifier.padding(top = MaterialTheme.pureSmsSpacing.regular))
-                }
+                action = if (roleHeld) {
+                    {
+                        PureSmsButton("Allow SMS access", ::requestReadPermission,
+                            style = PureSmsButtonStyle.SECONDARY,
+                            modifier = Modifier.padding(top = MaterialTheme.pureSmsSpacing.regular))
+                    }
+                } else null
             )
             state.conversations.isEmpty() -> PureSmsEmptyState(
                 icon = Icons.Default.Sms,

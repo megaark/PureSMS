@@ -115,7 +115,7 @@ class ConversationViewModel(private val repository: SmsRepository) : ViewModel()
             } catch (_: SecurityException) {
                 if (currentConversationKey != conversationKey) return@launch
                 mutableUiState.update {
-                    it.copy(isLoading = false, hasLoaded = true,
+                    it.copy(messages = emptyList(), isLoading = false, hasLoaded = true,
                         errorMessage = "SMS permission is needed to read this conversation.")
                 }
             } catch (_: Exception) {
@@ -132,6 +132,17 @@ class ConversationViewModel(private val repository: SmsRepository) : ViewModel()
         val conversationKey = currentConversationKey ?: return
         draftsByConversation[conversationKey] = value
         mutableUiState.update { it.copy(draft = value) }
+    }
+
+    fun onSmsRoleUnavailable() {
+        mutableUiState.update {
+            it.copy(
+                messages = emptyList(),
+                isLoading = false,
+                hasLoaded = true,
+                errorMessage = "PureSMS must hold the default SMS role to read this conversation."
+            )
+        }
     }
 
     fun sendMessage(address: String, body: String, subscriptionId: Int?): Boolean {

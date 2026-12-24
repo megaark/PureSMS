@@ -1,6 +1,8 @@
 package com.puresms.app.core.navigation
 
 import android.util.Base64
+import android.content.Intent
+import android.net.Uri
 import java.nio.charset.StandardCharsets
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,7 +89,11 @@ private fun decodeRouteValue(value: String): String = String(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PureSmsApp(themeViewModel: PureSmsThemeViewModel) {
+fun PureSmsApp(
+    themeViewModel: PureSmsThemeViewModel,
+    sendToIntent: Intent? = null,
+    onSendToConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
     val repository = remember(appContext) {
@@ -112,6 +119,27 @@ fun PureSmsApp(themeViewModel: PureSmsThemeViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var showComposer by rememberSaveable { mutableStateOf(false) }
+    var composerAddress by rememberSaveable { mutableStateOf("") }
+    var composerBody by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(sendToIntent) {
+        val intent = sendToIntent ?: return@LaunchedEffect
+        val uri = intent.data
+        when (uri?.scheme?.lowercase()) {
+            "sms", "smsto" -> {
+                composerAddress = Uri.decode(uri.encodedSchemeSpecificPart.orEmpty().substringBefore('?'))
+                composerBody = intent.getStringExtra("sms_body")
+                    ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                    ?: uri.getQueryParameter("body").orEmpty()
+                showComposer = true
+            }
+            "mms", "mmsto" -> snackbarHostState.showSnackbar(
+                "MMS composition is not supported. Nothing was sent."
+            )
+            else -> snackbarHostState.showSnackbar("This messaging address is not supported.")
+        }
+        onSendToConsumed()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -202,7 +230,13 @@ fun PureSmsApp(themeViewModel: PureSmsThemeViewModel) {
 
     if (showComposer && currentRoute == AppDestination.Inbox.route) {
         SmsComposerDialog(
-            onDismiss = { showComposer = false },
+            initialAddress = composerAddress,
+            initialBody = composerBody,
+            onDismiss = {
+                showComposer = false
+                composerAddress = ""
+                composerBody = ""
+            },
             onSubmit = { address, body, subscriptionId ->
                 coroutineScope.launch {
                     try {

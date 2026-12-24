@@ -6,12 +6,23 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Telephony
 
-fun isDefaultSmsApp(context: Context): Boolean =
+fun isSmsRoleAvailable(context: Context): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    context.getSystemService(RoleManager::class.java)
+        ?.isRoleAvailable(RoleManager.ROLE_SMS) == true
+} else {
+    true
+}
+
+fun isDefaultSmsApp(context: Context): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    context.getSystemService(RoleManager::class.java)
+        ?.isRoleHeld(RoleManager.ROLE_SMS) == true
+} else {
     Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+}
 
 fun defaultSmsRoleRequestIntent(context: Context): Intent? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val roleManager = context.getSystemService(RoleManager::class.java)
+        val roleManager = context.getSystemService(RoleManager::class.java) ?: return null
         if (roleManager.isRoleAvailable(RoleManager.ROLE_SMS) &&
             !roleManager.isRoleHeld(RoleManager.ROLE_SMS)
         ) {

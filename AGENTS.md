@@ -31,3 +31,7 @@
 - Treat permission revocation, default SMS role changes, missing subscriptions, and provider failures as normal recoverable conditions.
 - Do not claim complete MMS or default SMS handler support without implementing and validating every required entry point on devices.
 - Run `./gradlew :app:assembleDebug` and `./gradlew :app:testDebugUnitTest` after changes; state clearly when device testing was not performed.
+- Request `ROLE_SMS` only after a clear user action and an honest MMS-risk warning; static manifest eligibility is not proof of working handler behavior or Play approval.
+- Gate every SMS provider read/write and SMS send on the currently held default SMS role and the relevant runtime permission. Do not prompt for restricted SMS permissions before role acquisition; contacts and phone-state permissions stay independently user-triggered.
+- Keep `WAP_PUSH_DELIVER` protected and narrowly matched. Until MMS is implemented, never create a fabricated MMS provider row or claim that a failed/unsupported result forwards or preserves content. Record an explicit, content-free failure notice where possible and document notification/permission limitations.
+- Keep diagnostics free of SMS bodies and phone numbers. When a role or permission is lost, clear/refrain from reading restricted provider data and treat callbacks/provider failures as recoverable.

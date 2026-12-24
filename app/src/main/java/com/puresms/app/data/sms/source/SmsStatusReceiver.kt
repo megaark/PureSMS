@@ -7,7 +7,10 @@ import android.content.Intent
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
 import android.util.Log
-import java.util.concurrent.Executors
+import com.puresms.app.core.permissions.isDefaultSmsApp
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 class SmsStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -58,7 +61,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
             else -> return
         }
 
-        if (providerMessageId != null) {
+        if (providerMessageId != null && isDefaultSmsApp(context)) {
             try {
                 AndroidSmsProviderDataSource(context.contentResolver).updateOutgoingStatus(
                     providerMessageId,
@@ -80,8 +83,10 @@ class SmsStatusReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "PureSmsSmsStatus"
-        private val callbackExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "PureSMS-SMS-status").apply { isDaemon = true }
-        }
+        private val callbackExecutor = ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
+            { runnable -> Thread(runnable, "PureSMS-SMS-status").apply { isDaemon = true } },
+            ThreadPoolExecutor.AbortPolicy()
+        )
     }
 }

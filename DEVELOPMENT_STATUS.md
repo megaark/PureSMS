@@ -13,7 +13,7 @@
 - Hardened send callback metadata persistence: failure to commit callback state stops submission rather than sending without reliable callback aggregation. Callback/provider failures are logged without message content. Callback `PendingIntent`s remain explicit and immutable, with request-specific data URIs.
 - Inbox and Settings refresh permission/default-role state when returning to the foreground. Content observer cleanup remains tied to Flow collection via `awaitClose`.
 - Added tests for theme preference serialization/restoration and invalid values, reactive ViewModel updates, contrast rejection, multipart edge cases and callback ordering, and SIM-selection fallback logic.
-- Added a root `.gitignore` for build output, local configuration, signing material and credentials. Git was not initialized in the supplied directory; it will be initialized and a milestone commit created only after final verification.
+- Added a root `.gitignore` for build output, local configuration, signing material and credentials. Git was initialized with milestone commit `0f50e15eec130965cc07933b8fca2b0a0e5dd32c`; the working tree was clean at the Milestone 4A audit start.
 
 ### SMS reliability review and remaining caveats
 
@@ -23,13 +23,12 @@
 - Send callbacks use a unique request ID and data URI per message/action/part and `FLAG_IMMUTABLE`. Per-part state distinguishes submission, sent, delivered, send failure and delivery failure. Delivery reports may never arrive; missing reports are not treated as delivered.
 - Duplicate taps are blocked while a send is submitting. A removed/invalid SIM now produces a recoverable selection error; carrier rejection, lost callbacks and provider failure remain possible.
 - Provider observer registration is scoped to active collection and unregistered in `awaitClose`. Runtime permission errors are surfaced by Inbox/Conversation. Foreground refresh checks permissions again after returning from Settings.
-- Default SMS role changes are reflected in Settings and trigger inbox refresh. This is not a full role/permission compliance implementation: SMS permissions are declared, not all role-entry points exist, and Play distribution must not be considered compliant based on this milestone.
+- At Milestone 3, role changes were reflected in Settings and inbox refresh, but all role entry points and repository-wide role gating were still missing. Milestone 4B below records the current implementation state.
 
 ### Known product limitations
 
-- **Not a complete default SMS/MMS handler.** `WAP_PUSH_DELIVER`, MMS processing, the complete `SENDTO`/`RESPOND_VIA_MESSAGE` entry points, default-role eligibility, notification behavior, and full role lifecycle validation remain incomplete. No complete MMS support is claimed.
-- Non-default sending remains dependent on Android permissions and available platform behavior. Non-default sends may not create a provider-backed history row.
-- SMS provider writes are supported only while PureSMS is the default handler. Android/provider and carrier behavior can vary by device and OEM.
+- **Not a complete default SMS/MMS handler.** Role-component manifest entry points are now present, but complete MMS, dependable user notification behavior, device-verified role eligibility, and full default-handler behavior remain incomplete. No complete MMS support or Play approval is claimed.
+- SMS send and provider-backed history now require the default SMS role and relevant permission. Android/provider and carrier behavior can vary by device and OEM.
 - Dual-SIM selection depends on device telephony support and `READ_PHONE_STATE` approval. When unavailable or denied, Android's default subscription is used. Physical hot-swap and eSIM behavior are not tested.
 - Insights and scheduled messaging remain honest placeholders. No sample messages, invented insights, advertising, billing, subscriptions, analytics or AI features were added.
 - No physical-device or emulator testing was performed for this milestone.
@@ -65,12 +64,60 @@ This plan deliberately does **not** change target or major toolchain versions wi
 - [ ] Exercise the app on API 26, 28, 29, 31+, 33+, 35 and 36 (or representative supported devices/emulators), including edge-to-edge and role prompts.
 - [ ] Verify non-telephony devices can install and show an understandable empty/unavailable state.
 
-## Verification
+## Milestone 3 verification (historical)
 
-- `./gradlew.bat :app:assembleDebug` — **BUILD SUCCESSFUL** after all milestone code changes.
-- `./gradlew.bat :app:testDebugUnitTest` — **BUILD SUCCESSFUL**, 29 tests, 0 failures, 0 errors, 0 skipped after all milestone code changes.
+- `./gradlew.bat :app:assembleDebug` — **BUILD SUCCESSFUL** after Milestone 3 code changes.
+- `./gradlew.bat :app:testDebugUnitTest` — **BUILD SUCCESSFUL**, 29 tests, 0 failures, 0 errors, 0 skipped after Milestone 3 code changes.
 - Physical-device/emulator testing — **not performed**.
 
 ## Earlier milestones
 
 Milestones 1 and 2 established the Compose shell, centralized design system, provider-backed SMS conversation UI, SMS send/receive paths, and callback aggregation. This repository had no prior Git history, so those baseline files are included in the initial milestone commit rather than represented as separate historical commits.
+
+## Milestone 4A — SMS/MMS and default-handler audit
+
+- **Planning only; no implementation or dependency changes.** Inspected the committed manifest, activities, receivers, role code, SMS repository/provider and installed API 36/37 SDK surfaces.
+- Exact missing default-handler filters/components, the public MMS transport/PDU boundary, proposed provider/security architecture, API 37 toolchain plan, dependencies, and JVM/emulator/physical-carrier test matrix are documented in [MILESTONE_4A_PLAN.md](MILESTONE_4A_PLAN.md).
+- Framework ROLE_SMS eligibility, SMS-first/MMS-deferred tradeoffs, WAP-Push unsupported-delivery behavior, Google Play policy separation, and device/Play validation are in [ROLE_SMS_SMS_FIRST_FEASIBILITY.md](ROLE_SMS_SMS_FIRST_FEASIBILITY.md). That was the Milestone 4A research conclusion; implementation is recorded below.
+
+## Milestone 4B — SMS reliability and role-first architecture
+
+### Implemented
+
+- Added the exported `SENDTO` activity filters for `sms`, `smsto`, `mms`, and `mmsto`, the protected `RESPOND_VIA_MESSAGE` SMS reply service, protected `SMS_DELIVER`, and protected WAP-Push receiver with the MMS MIME filter. Added the Android 11+ package-visibility query. Callback receivers remain non-exported.
+- Added `RoleManager.isRoleAvailable` and `isRoleHeld` checks on API 29+ with the supported legacy default-SMS chooser before API 29. Role acquisition is explicit, user-triggered, preceded by a themed MMS-risk confirmation, and completed through Android system UI; manifest eligibility never auto-selects PureSMS.
+- Gated SMS provider read paths by current role plus `READ_SMS`; gated outgoing SMS and provider insertion by current role plus `SEND_SMS`; gated SMS delivery persistence by role plus `RECEIVE_SMS`; gated callback provider writes on current role. Foreground return and repository failure handling cover role/permission loss. Inbox does not prompt for restricted SMS permission until after role acquisition. Contacts and phone-state permission paths remain separate and opt-in.
+- `SMS_DELIVER` continues Android PDU multipart combination and provider persistence; duplicate query/insert remains synchronized and fails closed on unavailable provider query. Receiver work and callback work now use bounded queues, retain `PendingResult.finish()` in `finally`, report generic operational failures, and do not claim a durable retry after process termination/provider failure.
+- Sent/delivery callbacks remain explicit, immutable and uniquely keyed; a sent callback is distinct from a delivery report. Subscription selection revalidates active SIM choices and reports unavailable selection rather than silently switching. Device validation remains required for dual-SIM routing, callback process death and OEM behavior.
+- SMS `SENDTO` opens a draft without auto-sending. MMS URI composition shows unsupported status. The response service submits SMS replies through the existing repository/callback flow and refuses MMS reply schemes.
+- The WAP receiver stores only a count marker and attempts a content-free notification; it creates no MMS message/provider row and does not parse or download payload data. A generic processing-error result is not documented as forwarding or preserving MMS. Android notification permission/device behavior can block the notification, while the local warning is shown when PureSMS next opens. There is no guarantee of another app receiving the MMS.
+- Added SMS role/permission-order unit tests. Added a draft [PRIVACY_POLICY.md](PRIVACY_POLICY.md) that clearly distinguishes source-review observations from unverified release claims.
+
+### Known reliability and product boundaries
+
+- `goAsync()` is not durable work. A killed process, bounded-queue rejection, provider outage, revoked role/permission or lost callback can leave an SMS unpersisted or status unknown. There is no durable incoming retry queue. Device fault-injection is still needed.
+- Incoming duplicate detection uses exact sender, timestamp, body and subscription when available; the provider query/insert is synchronized only within this process, not transactionally across processes.
+- The app does not show saved/delivered status if Android/carrier does not provide a report. A successful send callback only means Android reported submission success, not recipient delivery.
+- A device where MMS delivery is required should not use PureSMS as the active default messaging app until incoming MMS can be handled safely. The unsupported result code and notification attempt are not a fallback or preservation mechanism.
+- Static manifest matching, role picker display, permission grants, SMS notifications, physical carrier behavior and OEM WAP routing have not been verified on devices. No complete default-handler, complete MMS, or Google Play approval claim is made.
+
+### SDK/toolchain migration research (no version changes in Milestone 4B)
+
+- Current values remain `minSdk 26`, `compileSdk 36`, `targetSdk 28`, AGP `8.13.2`, Gradle `8.13`, Kotlin `2.0.21`, and JDK `17`. AGP 8.13's [official release notes](https://developer.android.com/build/releases/past-releases/agp-8-13-0-release-notes) list Gradle 8.13, JDK 17, and a maximum API level of 36.1. Google Play's [official target API page](https://developer.android.com/google/play/requirements/target-sdk), checked for this milestone, states new apps/updates need target API 36 or higher from August 31, 2026. **The current targetSdk 28 is not an appropriate Play submission target.**
+- The official [Kotlin/AGP compatibility table](https://developer.android.com/build/kotlin-support) currently lists Kotlin 2.3 with AGP through 8.13 and notes AGP 8.13.2 R8 support for Kotlin 2.3. Its Kotlin 2.0 row lists AGP only through 8.3. This repository's Kotlin 2.0.21 + AGP 8.13.2 build succeeds locally, but the published table does not document that pairing as supported. Do not infer formal support from a local build.
+- Staged path before release: (1) retain the working config and update plugin/dependency compatibility inventory; (2) select a current Kotlin 2.3 patch compatible with AGP 8.13.2 or upgrade AGP/Gradle/JDK as a tested set, then run clean assemble/unit/instrumented tests; (3) retain compileSdk 36 and stage targetSdk through 29 (RoleManager/runtime permissions), 30 (package visibility), 31 (exported components/PendingIntent behavior), 33 (notification permission), 35 (edge-to-edge), and finally 36; (4) validate each target transition on representative API/OEM devices and only submit after target 36 behavior and policy review are complete. Recheck official compatibility/deadline pages at the time of each change. No Gradle, AGP, Kotlin, compileSdk, or targetSdk values were changed in Milestone 4B.
+
+### Device-validation requirements
+
+- [ ] API 26–28 legacy default selection and API 29+ RoleManager unavailable/available, grant, deny, loss, reacquisition and process restart. Confirm no permission prompt precedes role acquisition; revoke `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, Contacts, phone-state and notification access independently.
+- [ ] Resolve all `SENDTO` and `RESPOND_VIA_MESSAGE` schemes; inspect exported flags and component permissions; verify user confirmation and that no SENDTO intent auto-sends.
+- [ ] Receive real single and multipart SMS in foreground/background/process-killed conditions; replay duplicates; inject provider query/insert failures and queue saturation; check accurate provider rows and privacy-safe logs.
+- [ ] Send single/multipart SMS and quick replies on one and two active SIMs; test SIM removal/hot swap, callback order, callback process death, missing/late/failure delivery reports and role loss while callbacks are pending.
+- [ ] Deliver real WAP-Push MMS only on a test device/SIM where data loss is acceptable. Inspect notification permission granted/denied, local reminder, provider (no fabricated row), result behavior, PDU cleanup, and whether another app receives anything. Do not infer forwarding from a result code or emulator-only tests.
+- [ ] Check themes, accessibility, large text, notification appearance/permission and all receiver/service user-visible UI across light, dark and AMOLED. Verify backup/device-transfer and final merged-manifest behavior.
+
+### Milestone 4B verification
+
+- `:app:assembleDebug` — **BUILD SUCCESSFUL**.
+- `:app:testDebugUnitTest` — **BUILD SUCCESSFUL**, 31 tests, 0 failures, 0 errors.
+- Physical-device/emulator validation — **not performed** in this work session; follow the checklist above.

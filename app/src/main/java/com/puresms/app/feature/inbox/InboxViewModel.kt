@@ -83,6 +83,13 @@ class InboxViewModel(
         }
     }
 
+    fun onSmsRoleUnavailable() {
+        mutableUiState.value = InboxUiState(
+            hasLoaded = true,
+            errorMessage = "Set PureSMS as the default SMS app before requesting restricted SMS access."
+        )
+    }
+
     class Factory(private val repository: SmsRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

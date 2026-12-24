@@ -27,6 +27,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.Text
@@ -48,6 +52,7 @@ fun ConversationScreen(
     viewModel: ConversationViewModel
 ) {
     val state by viewModel.uiState.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val listState = rememberLazyListState()
     val firstAddress = addresses.firstOrNull().orEmpty()
     var selectedSubscriptionId by androidx.compose.runtime.remember(addresses) {
@@ -58,6 +63,13 @@ fun ConversationScreen(
     }
 
     LaunchedEffect(addresses) { viewModel.loadConversation(addresses) }
+    DisposableEffect(lifecycleOwner, addresses) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.loadConversation(addresses)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val rowCount = state.messages.size + state.pendingOutgoing.size
     LaunchedEffect(rowCount) {
         if (rowCount > 0) listState.animateScrollToItem(rowCount - 1)

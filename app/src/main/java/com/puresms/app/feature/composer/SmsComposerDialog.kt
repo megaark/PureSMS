@@ -23,15 +23,18 @@ import com.puresms.app.core.design.components.PureSmsSubscriptionSelector
 import com.puresms.app.core.design.components.PureSmsTextField
 import com.puresms.app.core.design.theme.pureSmsSpacing
 import com.puresms.app.data.sms.model.normalizeConversationAddress
+import com.puresms.app.core.permissions.isDefaultSmsApp
 
 @Composable
 fun SmsComposerDialog(
+    initialAddress: String = "",
+    initialBody: String = "",
     onDismiss: () -> Unit,
     onSubmit: (address: String, body: String, subscriptionId: Int?) -> Unit
 ) {
     val context = LocalContext.current
-    var address by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable(initialAddress, initialBody) { mutableStateOf(initialAddress) }
+    var body by rememberSaveable(initialAddress, initialBody) { mutableStateOf(initialBody) }
     var permissionMessage by remember { mutableStateOf<String?>(null) }
     var pendingSubmission by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedSubscriptionId by remember(address) { mutableStateOf<Int?>(null) }
@@ -56,6 +59,10 @@ fun SmsComposerDialog(
         confirmLabel = "Submit",
         confirmEnabled = address.isNotBlank() && body.isNotBlank() && simChoiceReady,
         onConfirm = {
+            if (!isDefaultSmsApp(context)) {
+                permissionMessage = "The default SMS role is required before requesting SMS sending access. Review the role warning in Settings."
+                return@PureSmsDialog
+            }
             val submission = address.trim() to body
             val permissionGranted = ContextCompat.checkSelfPermission(
                 context,
